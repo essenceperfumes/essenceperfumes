@@ -1,9 +1,11 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ESSENCE | Perfumes</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;font-family:Arial,sans-serif}
 body{margin:0;background:#0f0f12;color:#fff}
@@ -11,85 +13,524 @@ header{padding:35px 20px;text-align:center;background:linear-gradient(135deg,#1a
 h1{font-size:48px;letter-spacing:8px;margin:0;color:#d4af37}
 header p{color:#ccc}
 .controls{position:sticky;top:0;background:#15151b;padding:15px;display:flex;gap:10px;flex-wrap:wrap;z-index:10}
-input,select{flex:1;min-width:160px;padding:13px;border-radius:12px;border:1px solid #333;background:#222;color:#fff;font-size:16px}
+input,select,textarea{flex:1;min-width:160px;padding:13px;border-radius:12px;border:1px solid #333;background:#222;color:#fff;font-size:16px}
+textarea{width:100%;min-height:75px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding:20px}
 .card{background:#1b1b23;border:1px solid #2c2c38;border-radius:18px;padding:18px}
+.card img{width:100%;height:190px;object-fit:contain;border-radius:12px;margin-bottom:12px}
 .brand{color:#d4af37;font-size:12px;letter-spacing:2px;font-weight:bold}
 .name{font-size:19px;font-weight:bold;margin:8px 0;min-height:46px}
 .price{font-size:24px;font-weight:bold}
 .stock{color:#ff6666;font-weight:bold}
-button{width:100%;padding:13px;border:0;border-radius:12px;background:#d4af37;font-weight:bold;cursor:pointer;margin-top:14px;font-size:15px}
-button:disabled{background:#444;color:#999}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:#d4af37;color:#111;font-weight:bold;cursor:pointer;margin-top:14px;font-size:15px}
+button:disabled{background:#444;color:#999;cursor:not-allowed}
+.secondary{background:#333;color:white}
+.danger{background:#8b2525;color:white}
 #cartBtn{position:fixed;right:18px;bottom:18px;width:auto;padding:16px 20px;border-radius:50px;background:#25D366;color:#fff;box-shadow:0 5px 20px #000;z-index:20}
+#adminArea{display:none;max-width:1000px;margin:25px auto;padding:20px}
+.adminCard{background:#1b1b23;border:1px solid #333;border-radius:16px;padding:20px;margin-bottom:18px}
+.adminCard h2{color:#d4af37}
+.adminForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.adminForm textarea{grid-column:1/-1}
+.adminItem{padding:14px;border-bottom:1px solid #333;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.adminItem span{flex:1;min-width:180px}
+.notice{color:#ccc;line-height:1.5}
+#loginArea{max-width:420px;margin:50px auto;padding:20px}
+#loginArea .adminCard input{width:100%;margin:7px 0}
+@media(max-width:500px){h1{font-size:38px}.grid{grid-template-columns:1fr 1fr;gap:9px;padding:10px}.card{padding:12px}.name{font-size:16px}.price{font-size:19px}}
 </style>
 </head>
 <body>
-<header><h1>ESSENCE</h1><p>Perfumes originales e importados</p></header>
 
+<header>
+<h1>ESSENCE</h1>
+<p>Perfumes originales e importados</p>
+</header>
+
+<div id="storeArea">
 <div class="controls">
 <input id="search" placeholder="Buscar perfume... Ej: Khamrah, Yara, Hawas">
 <select id="brand"><option value="">Todas las marcas</option></select>
 <select id="stock"><option value="">Todos</option><option value="1">Solo en stock</option></select>
 </div>
-
 <div class="grid" id="grid"></div>
 <button id="cartBtn" onclick="sendWhatsApp()">🛒 Pedir por WhatsApp (<span id="count">0</span>)</button>
+</div>
+
+<div id="loginArea" style="display:none">
+<div class="adminCard">
+<h2>ESSENCE ADMIN</h2>
+<p class="notice">Ingresá con el usuario administrador.</p>
+<input id="email" type="email" placeholder="Correo electrónico">
+<input id="password" type="password" placeholder="Contraseña">
+<button onclick="login()">Iniciar sesión</button>
+<p id="loginMessage" class="notice"></p>
+</div>
+</div>
+
+<div id="adminArea">
+<div class="adminCard">
+<h2>Panel de administración</h2>
+<p class="notice">Los cambios que guardes acá se reflejan en el catálogo público.</p>
+<button class="secondary" onclick="logout()">Cerrar sesión</button>
+</div>
+
+<div class="adminCard">
+<h2>Importar catálogo inicial</h2>
+<p class="notice">Usá este botón una sola vez para cargar los perfumes originales en Supabase. Solo funciona si la tabla está vacía.</p>
+<button onclick="importCatalog()">Importar los perfumes iniciales</button>
+<p id="importMessage" class="notice"></p>
+</div>
+
+<div class="adminCard">
+<h2 id="formTitle">Agregar perfume</h2>
+<div class="adminForm">
+<input id="pBrand" placeholder="Marca">
+<input id="pName" placeholder="Nombre del perfume">
+<input id="pPrice" type="number" min="0" placeholder="Precio base">
+<input id="pImage" placeholder="URL de la foto (opcional)">
+<select id="pStock">
+<option value="true">En stock</option>
+<option value="false">Sin stock</option>
+</select>
+<textarea id="pDescription" placeholder="Descripción (opcional)"></textarea>
+</div>
+<button onclick="saveProduct()">Guardar perfume</button>
+<button class="secondary" onclick="clearForm()">Cancelar edición</button>
+<p id="saveMessage" class="notice"></p>
+</div>
+
+<div class="adminCard">
+<h2>Productos cargados</h2>
+<input id="adminSearch" placeholder="Buscar para editar o eliminar...">
+<div id="adminList"></div>
+</div>
+</div>
 
 <script>
+const SUPABASE_URL="https://mdxldqkjvmnwteglrbkn.supabase.co";
+const SUPABASE_KEY="sb_publishable_siOY0E5DXz-UIojRBMEm0w_j7P98du-";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
 const WHATSAPP="5493416058992";
 const EXTRA=30000;
-// [marca, nombre, precio mayorista, stock 1=si 0=no]
+
+// Catálogo original: [marca, nombre, precio base, stock]
 const P=[
-["XERJOFF","Xerjoff Coro Gamuza (Gold)",28499,1],["XERJOFF","Lamborghini Avanguardia G6",43990,1],["XERJOFF","Lamborghini Fierezza G6",43990,1],["XERJOFF","Lamborghini Perseveranza G6",43990,1],["XERJOFF","Naxos G6 1.1",36999,1],["XERJOFF","Erba Pura G6 1.1",32000,1],["XERJOFF","Coro G6",32999,1],
-["LATTAFA","Oud For Glory",26500,1],["LATTAFA","Sakena EDP",26500,1],["LATTAFA","Atheeri G6",30999,1],["LATTAFA","Amethyst G6",26999,1],["LATTAFA","AFeef G6",39500,1],["LATTAFA","Yara Tous G6",19999,1],["LATTAFA","Yara Candy G6",19999,1],["LATTAFA","Yara Moi G6",19999,1],["LATTAFA","Yara Rosa G6",19999,1],["LATTAFA","Yara Elixir G6",21000,1],["LATTAFA","Asad G6",19999,1],["LATTAFA","Asad Bourbon G6",16999,1],["LATTAFA","Asad Elixir G6",21000,1],["LATTAFA","Honor & Glory G6",26999,1],["LATTAFA","Fakhar Dorado G6",26500,1],["LATTAFA","Khamrah Waha G6",30999,1],["LATTAFA","Khamrah G6",30999,1],["LATTAFA","The Kingdom G6",35999,1],["LATTAFA","Qaed Al Fursan G5",22999,1],["LATTAFA","Art of Universe G6",32999,1],["LATTAFA","Musamam Black Intense G6",30780,1],["LATTAFA","Vintage Radio G6",32999,1],["LATTAFA","Khamrah Qhawa G6",30999,1],["LATTAFA","Jasoor G6",27500,1],["LATTAFA","Musamam White Intense G6",30999,1],["LATTAFA","Bade'e Al Oud Noble Blush G6",26500,1],["LATTAFA","Victoria G6",29999,1],["LATTAFA","Bade'e Sublime G6",28500,1],["LATTAFA","Eclaire Marrón G6",28999,1],["LATTAFA","Her Confession G6",31999,1],["LATTAFA","His Confession G6",31999,0],["LATTAFA","Rave Now G6",22500,0],["LATTAFA","Fakhar Negro G6",26500,0],["LATTAFA","Haya Rosa G6",27000,0],["LATTAFA","Fakhar Rose Gold G6",26500,0],["LATTAFA","Hayaati G6",24999,0],
-["ARMAF","Miss Magnifiq",30515,1],["ARMAF","Odyssey Homme Black",22999,1],["ARMAF","Odyssey Spectra",22998,1],["ARMAF","Odyssey Go Mango",22950,1],["ARMAF","Odyssey Mashmellow",23999,1],["ARMAF","Odyssey Pink Pop G6",22999,1],["ARMAF","Turathi Blue G6",27500,1],["ARMAF","Club de Nuit Maleka G6",27999,1],["ARMAF","Club de Nuit Precieux I G6",39999,1],["ARMAF","Beach Party G6",19999,1],["ARMAF","Connoisseur Man G6",29999,1],["ARMAF","Club de Nuit Urban Man Elixir G6",26999,1],["ARMAF","Odyssey Homme White G6",23999,1],["ARMAF","Mandarinsky Limited Edition G6",24500,1],["ARMAF","Club de Nuit Intense Man G6",26999,1],["ARMAF","Mandarin Sky Elixir G6",22950,1],["ARMAF","Yum Yum G6",33999,1],["ARMAF","Infinity Eau de Parfum Plateado G6",32999,1],["ARMAF","Club de Nuit Intense Woman G6",28530,1],["ARMAF","Odyssey Bahamas",23500,0],["ARMAF","Mandarin Sky 1.1 Larga duración",25500,0],["ARMAF","Bon Bon G6",32999,0],["ARMAF","Odyssey Mega G6",23999,0],["ARMAF","Club de Nuit Iconic G6",26999,0],["ARMAF","Odyssey Candee G6",23999,0],["ARMAF","Odyssey Aqua G6",23999,0],["ARMAF","Infinity Eau de Parfum Dorado G6",32999,0],
-["RASASI","Hawas Nautilus G6",23500,1],["RASASI","Hawas Sapphire",23510,1],["RASASI","Hawas Chrome",23500,1],["RASASI","Hawas Reina G6",25500,1],["RASASI","Hawas Diva G6",25500,1],["RASASI","Hawas Ice G6",24500,1],["RASASI","Hawas Kobra G6",24500,1],["RASASI","Hawas Fire G6",24500,1],["RASASI","Hawas Black G6",23499,1],["RASASI","Hawas Elixir G6",23499,1],["RASASI","Hawas Tropical G6",24500,0],["RASASI","Hawas Malibú G6",24500,0],["RASASI","Hawas Verde G6",23499,0],["RASASI","Hawas For Him G6",23499,0],["RASASI","Hawas Diva 50 ml G5",13999,0],
-["AL HARAMAIN","Al Haramain Oro Dubai Edition",38499,1],["AL HARAMAIN","Al Haramain Gold Edition 120ml G6",40500,1],["AL HARAMAIN","Haramain Ruby Edition G6",34500,1],["AL HARAMAIN","Future Dubai G6",34500,1],["AL HARAMAIN","Natural Amber G6",34500,1],["AL HARAMAIN","Natural Iris G6",35999,1],["AL HARAMAIN","Al Haramain Gold 100ml G6",38999,1],["AL HARAMAIN","Dubai Night G6",35999,0],["AL HARAMAIN","Aqua Dubai G6",35999,0],["AL HARAMAIN","Al Haramain Gold Edition G6",35999,0],
-["FRENCH AVENUE","Ravine Ice G6",30825,1],["FRENCH AVENUE","Vulcan Baie G6",26999,1],["FRENCH AVENUE","Vulcan Feu G6",26999,1],["FRENCH AVENUE","Royal Blend Nero G6",32999,1],["FRENCH AVENUE","Irida Extrait G6",30999,1],["FRENCH AVENUE","Atlantis Extrait G6",30999,1],["FRENCH AVENUE","Vulcan Limited Edition G6",28500,1],["FRENCH AVENUE","Jade Verde G6",34999,1],["FRENCH AVENUE","Liquid Brun G6",33999,0],["FRENCH AVENUE","Spectre Ghost G6",35999,0],
-["AFNAN","Afnan 9PM Clásico G6 1.1",23500,1],["AFNAN","9AM Dive G6",24500,1],["AFNAN","9PM Elixir G6",24999,1],["AFNAN","9PM Rebel G6",26500,1],["AFNAN","Supremacy Collector's Edition G6",29999,1],["AFNAN","9PM Pour Femme G6",24570,1],["AFNAN","9AM Pour Femme Rosa G6",26000,1],["AFNAN","9PM Night Out G6",28999,0],
-["MAISON ALHAMBRA","Salvo Elixir Original",38500,1],["MAISON ALHAMBRA","Salvo Eau de Parfum Original",52300,1],["MAISON ALHAMBRA","So Candid Original",57999,1],["MAISON ALHAMBRA","Philos Pura Original",35999,1],["MAISON ALHAMBRA","Jean Lowe Immortel G6 1.1",28500,1],["MAISON ALHAMBRA","Jean Lowe Vibe G6 1.1",28500,1],
-["BHARARA","Bharara King Parfum G6",35800,1],["BHARARA","Bharara Rose G6",33800,1],["BHARARA","King Gold Edition G6",32999,1],["BHARARA","King Soleil G6",35999,1],["BHARARA","King Eau de Parfum G6",32399,0],
-["JEAN PAUL GAULTIER","Le Male Elixir Absolu G6 1.1",28999,1],["JEAN PAUL GAULTIER","Le Male Elixir G6",28999,1],["JEAN PAUL GAULTIER","La Belle Rosee G6",28999,0],["JEAN PAUL GAULTIER","Le Beau Le Parfum G6 1.1",31999,0],["JEAN PAUL GAULTIER","JPG Divine G6",28500,0],["JEAN PAUL GAULTIER","Le Beau Paradise G6",29500,0],
-["JO MILANO","Game of Spades Royale",33930,1],["JO MILANO","Game of Spades Full House",33930,1],["JO MILANO","Game of Spades Boston G6",30813,1],["JO MILANO","Game of Spades Wildcard G6",30813,1],
-["VICTORIA'S SECRET","Coconut Shimmer",15500,1],["VICTORIA'S SECRET","Aqua Kiss Shimmer",15500,1],["VICTORIA'S SECRET","Coconut Pasión (body splash)",15500,1],["VICTORIA'S SECRET","Bombshell Seduction Shimmer",15500,0],
-["AZZARO","Azzaro Intense",25500,0],["AZZARO","Wanted Eau de Toilette G6",25500,0],["AZZARO","The Most Wanted Parfum G6",25500,0],
-["RAYHAAN","Pacific Aloha",22999,1],["RAYHAAN","Rayhaan Pacific Aura G6",22999,1],["RAYHAAN","Tropical Vibe G6",23000,1],
-["RIIFFS","Riiffs Momento Original",65900,1],["RIIFFS","Riiffs Freeze G6",30850,1],["RIIFFS","Riiffs Noor G6",34500,1],
-["ASDAAF","Ameer Al Arab G6",22999,1],["ASDAAF","Ameerat Al Arab G6",23500,0],
-["BY STALLION 53","Uomo Intense Original",46999,1],["BY STALLION 53","Donna Intense Original",44100,1],
-["CAROLINA HERRERA","La Bomba G6",23535,1],["CAROLINA HERRERA","La Bomba Intensa",25500,0],
-["DUMONT","Nitro Elixir",26500,1],["DUMONT","Nitro Red G6",24500,0],
-["KHADLAJ","Shiyaaka Snow G6",28500,1],["KHADLAJ","Shiyaaka Shadow G6",28500,1],
-["ORIENTICA","Nardo Oud G6",30998,1],["ORIENTICA","Luxury Collection Amber Rouge G6",32999,1],
-["PARIS CORNER","Eshal Vainilla G6",28999,1],["PARIS CORNER","Eshal Musk Rosa G6",29500,0],
-["VALENTINO","Valentino Born in Roma Intense G6 1.1",27999,0],["VALENTINO","Valentino Born in Roma G6",29500,0],
-["AL WATANIAH","Sabah Al Ward Rosa G6",23999,0],["AL WATANIAH","Sabah Al Ward Lila G6",22999,1],
-["EMPORIO ARMANI","Stronger With You G6",54990,0],["KARSEELL","Combo Crema 500g",18999,1],
-["LE FALCONE","Bonita Rouge G6",26500,0],["TOM FORD","Tom Ford Black G6",54990,0],["VERSACE","Versace Eros TESTER OG",54990,0],
-["OTRAS","1 Decant lleno",4000,1],["OTRAS","Decants 5ml Vidrio x100",75000,1],["OTRAS","Decants 5ml Vidrio x50",37800,1],["OTRAS","Decants 5ml Vidrio x30",23600,1],["OTRAS","Decants 5ml Vidrio x10u",8000,1]
+["XERJOFF","Xerjoff Coro Gamuza (Gold)",28499,1],
+["XERJOFF","Lamborghini Avanguardia G6",43990,1],
+["XERJOFF","Lamborghini Fierezza G6",43990,1],
+["XERJOFF","Lamborghini Perseveranza G6",43990,1],
+["XERJOFF","Naxos G6 1.1",36999,1],
+["XERJOFF","Erba Pura G6 1.1",32000,1],
+["XERJOFF","Coro G6",32999,1],
+
+["LATTAFA","Oud For Glory",26500,1],
+["LATTAFA","Sakena EDP",26500,1],
+["LATTAFA","Atheeri G6",30999,1],
+["LATTAFA","Amethyst G6",26999,1],
+["LATTAFA","AFeef G6",39500,1],
+["LATTAFA","Yara Tous G6",19999,1],
+["LATTAFA","Yara Candy G6",19999,1],
+["LATTAFA","Yara Moi G6",19999,1],
+["LATTAFA","Yara Rosa G6",19999,1],
+["LATTAFA","Yara Elixir G6",21000,1],
+["LATTAFA","Asad G6",19999,1],
+["LATTAFA","Asad Bourbon G6",16999,1],
+["LATTAFA","Asad Elixir G6",21000,1],
+["LATTAFA","Honor & Glory G6",26999,1],
+["LATTAFA","Fakhar Dorado G6",26500,1],
+["LATTAFA","Khamrah Waha G6",30999,1],
+["LATTAFA","Khamrah G6",30999,1],
+["LATTAFA","The Kingdom G6",35999,1],
+["LATTAFA","Qaed Al Fursan G5",22999,1],
+["LATTAFA","Art of Universe G6",32999,1],
+["LATTAFA","Musamam Black Intense G6",30780,1],
+["LATTAFA","Vintage Radio G6",32999,1],
+["LATTAFA","Khamrah Qhawa G6",30999,1],
+["LATTAFA","Jasoor G6",27500,1],
+["LATTAFA","Musamam White Intense G6",30999,1],
+["LATTAFA","Bade'e Al Oud Noble Blush G6",26500,1],
+["LATTAFA","Victoria G6",29999,1],
+["LATTAFA","Bade'e Sublime G6",28500,1],
+["LATTAFA","Eclaire Marrón G6",28999,1],
+["LATTAFA","Her Confession G6",31999,1],
+["LATTAFA","His Confession G6",31999,0],
+["LATTAFA","Rave Now G6",22500,0],
+["LATTAFA","Fakhar Negro G6",26500,0],
+["LATTAFA","Haya Rosa G6",27000,0],
+["LATTAFA","Fakhar Rose Gold G6",26500,0],
+["LATTAFA","Hayaati G6",24999,0],
+
+["ARMAF","Miss Magnifiq",30515,1],
+["ARMAF","Odyssey Homme Black",22999,1],
+["ARMAF","Odyssey Spectra",22998,1],
+["ARMAF","Odyssey Go Mango",22950,1],
+["ARMAF","Odyssey Mashmellow",23999,1],
+["ARMAF","Odyssey Pink Pop G6",22999,1],
+["ARMAF","Turathi Blue G6",27500,1],
+["ARMAF","Club de Nuit Maleka G6",27999,1],
+["ARMAF","Club de Nuit Precieux I G6",39999,1],
+["ARMAF","Beach Party G6",19999,1],
+["ARMAF","Connoisseur Man G6",29999,1],
+["ARMAF","Club de Nuit Urban Man Elixir G6",26999,1],
+["ARMAF","Odyssey Homme White G6",23999,1],
+["ARMAF","Mandarinsky Limited Edition G6",24500,1],
+["ARMAF","Club de Nuit Intense Man G6",26999,1],
+["ARMAF","Mandarin Sky Elixir G6",22950,1],
+["ARMAF","Yum Yum G6",33999,1],
+["ARMAF","Infinity Eau de Parfum Plateado G6",32999,1],
+["ARMAF","Club de Nuit Intense Woman G6",28530,1],
+["ARMAF","Odyssey Bahamas",23500,0],
+["ARMAF","Mandarin Sky 1.1 Larga duración",25500,0],
+["ARMAF","Bon Bon G6",32999,0],
+["ARMAF","Odyssey Mega G6",23999,0],
+["ARMAF","Club de Nuit Iconic G6",26999,0],
+["ARMAF","Odyssey Candee G6",23999,0],
+["ARMAF","Odyssey Aqua G6",23999,0],
+["ARMAF","Infinity Eau de Parfum Dorado G6",32999,0],
+
+["RASASI","Hawas Nautilus G6",23500,1],
+["RASASI","Hawas Sapphire",23510,1],
+["RASASI","Hawas Chrome",23500,1],
+["RASASI","Hawas Reina G6",25500,1],
+["RASASI","Hawas Diva G6",25500,1],
+["RASASI","Hawas Ice G6",24500,1],
+["RASASI","Hawas Kobra G6",24500,1],
+["RASASI","Hawas Fire G6",24500,1],
+["RASASI","Hawas Black G6",23499,1],
+["RASASI","Hawas Elixir G6",23499,1],
+["RASASI","Hawas Tropical G6",24500,0],
+["RASASI","Hawas Malibú G6",24500,0],
+["RASASI","Hawas Verde G6",23499,0],
+["RASASI","Hawas For Him G6",23499,0],
+["RASASI","Hawas Diva 50 ml G5",13999,0],
+
+["AL HARAMAIN","Al Haramain Oro Dubai Edition",38499,1],
+["AL HARAMAIN","Al Haramain Gold Edition 120ml G6",40500,1],
+["AL HARAMAIN","Haramain Ruby Edition G6",34500,1],
+["AL HARAMAIN","Future Dubai G6",34500,1],
+["AL HARAMAIN","Natural Amber G6",34500,1],
+["AL HARAMAIN","Natural Iris G6",35999,1],
+["AL HARAMAIN","Al Haramain Gold 100ml G6",38999,1],
+["AL HARAMAIN","Dubai Night G6",35999,0],
+["AL HARAMAIN","Aqua Dubai G6",35999,0],
+["AL HARAMAIN","Al Haramain Gold Edition G6",35999,0],
+
+["FRENCH AVENUE","Ravine Ice G6",30825,1],
+["FRENCH AVENUE","Vulcan Baie G6",26999,1],
+["FRENCH AVENUE","Vulcan Feu G6",26999,1],
+["FRENCH AVENUE","Royal Blend Nero G6",32999,1],
+["FRENCH AVENUE","Irida Extrait G6",30999,1],
+["FRENCH AVENUE","Atlantis Extrait G6",30999,1],
+["FRENCH AVENUE","Vulcan Limited Edition G6",28500,1],
+["FRENCH AVENUE","Jade Verde G6",34999,1],
+["FRENCH AVENUE","Liquid Brun G6",33999,0],
+["FRENCH AVENUE","Spectre Ghost G6",35999,0],
+
+["AFNAN","Afnan 9PM Clásico G6 1.1",23500,1],
+["AFNAN","9AM Dive G6",24500,1],
+["AFNAN","9PM Elixir G6",24999,1],
+["AFNAN","9PM Rebel G6",26500,1],
+["AFNAN","Supremacy Collector's Edition G6",29999,1],
+["AFNAN","9PM Pour Femme G6",24570,1],
+["AFNAN","9AM Pour Femme Rosa G6",26000,1],
+["AFNAN","9PM Night Out G6",28999,0],
+
+["MAISON ALHAMBRA","Salvo Elixir Original",38500,1],
+["MAISON ALHAMBRA","Salvo Eau de Parfum Original",52300,1],
+["MAISON ALHAMBRA","So Candid Original",57999,1],
+["MAISON ALHAMBRA","Philos Pura Original",35999,1],
+["MAISON ALHAMBRA","Jean Lowe Immortel G6 1.1",28500,1],
+["MAISON ALHAMBRA","Jean Lowe Vibe G6 1.1",28500,1],
+
+["BHARARA","Bharara King Parfum G6",35800,1],
+["BHARARA","Bharara Rose G6",33800,1],
+["BHARARA","King Gold Edition G6",32999,1],
+["BHARARA","King Soleil G6",35999,1],
+["BHARARA","King Eau de Parfum G6",32399,0],
+
+["JEAN PAUL GAULTIER","Le Male Elixir Absolu G6 1.1",28999,1],
+["JEAN PAUL GAULTIER","Le Male Elixir G6",28999,1],
+["JEAN PAUL GAULTIER","La Belle Rosee G6",28999,0],
+["JEAN PAUL GAULTIER","Le Beau Le Parfum G6 1.1",31999,0],
+["JEAN PAUL GAULTIER","JPG Divine G6",28500,0],
+["JEAN PAUL GAULTIER","Le Beau Paradise G6",29500,0],
+
+["JO MILANO","Game of Spades Royale",33930,1],
+["JO MILANO","Game of Spades Full House",33930,1],
+["JO MILANO","Game of Spades Boston G6",30813,1],
+["JO MILANO","Game of Spades Wildcard G6",30813,1],
+
+["VICTORIA'S SECRET","Coconut Shimmer",15500,1],
+["VICTORIA'S SECRET","Aqua Kiss Shimmer",15500,1],
+["VICTORIA'S SECRET","Coconut Pasión (body splash)",15500,1],
+["VICTORIA'S SECRET","Bombshell Seduction Shimmer",15500,0],
+
+["AZZARO","Azzaro Intense",25500,0],
+["AZZARO","Wanted Eau de Toilette G6",25500,0],
+["AZZARO","The Most Wanted Parfum G6",25500,0],
+
+["RAYHAAN","Pacific Aloha",22999,1],
+["RAYHAAN","Rayhaan Pacific Aura G6",22999,1],
+["RAYHAAN","Tropical Vibe G6",23000,1],
+
+["RIIFFS","Riiffs Momento Original",65900,1],
+["RIIFFS","Riiffs Freeze G6",30850,1],
+["RIIFFS","Riiffs Noor G6",34500,1],
+
+["ASDAAF","Ameer Al Arab G6",22999,1],
+["ASDAAF","Ameerat Al Arab G6",23500,0],
+
+["BY STALLION 53","Uomo Intense Original",46999,1],
+["BY STALLION 53","Donna Intense Original",44100,1],
+
+["CAROLINA HERRERA","La Bomba G6",23535,1],
+["CAROLINA HERRERA","La Bomba Intensa",25500,0],
+
+["DUMONT","Nitro Elixir",26500,1],
+["DUMONT","Nitro Red G6",24500,0],
+
+["KHADLAJ","Shiyaaka Snow G6",28500,1],
+["KHADLAJ","Shiyaaka Shadow G6",28500,1],
+
+["ORIENTICA","Nardo Oud G6",30998,1],
+["ORIENTICA","Luxury Collection Amber Rouge G6",32999,1],
+
+["PARIS CORNER","Eshal Vainilla G6",28999,1],
+["PARIS CORNER","Eshal Musk Rosa G6",29500,0],
+
+["VALENTINO","Valentino Born in Roma Intense G6 1.1",27999,0],
+["VALENTINO","Valentino Born in Roma G6",29500,0],
+
+["AL WATANIAH","Sabah Al Ward Rosa G6",23999,0],
+["AL WATANIAH","Sabah Al Ward Lila G6",22999,1],
+
+["EMPORIO ARMANI","Stronger With You G6",54990,0],
+["KARSEELL","Combo Crema 500g",18999,1],
+["LE FALCONE","Bonita Rouge G6",26500,0],
+["TOM FORD","Tom Ford Black G6",54990,0],
+["VERSACE","Versace Eros TESTER OG",54990,0],
+
+["OTRAS","1 Decant lleno",4000,1],
+["OTRAS","Decants 5ml Vidrio x100",75000,1],
+["OTRAS","Decants 5ml Vidrio x50",37800,1],
+["OTRAS","Decants 5ml Vidrio x30",23600,1],
+["OTRAS","Decants 5ml Vidrio x10u",8000,1]
 ];
+
+let products=[];
 let cart=[];
-const fmt=n=>"$"+n.toLocaleString("es-AR");
-[...new Set(P.map(x=>x[0]))].forEach(b=>brand.innerHTML+=`<option>${b}</option>`);
-function render(){
- grid.innerHTML="";
- P.filter(p=>(!brand.value||p[0]==brand.value)&&(!stock.value||p[3]==1)&&(p[0]+" "+p[1]).toLowerCase().includes(search.value.toLowerCase()))
- .forEach(p=>{
-  let i=P.indexOf(p);
-  grid.innerHTML+=`<div class="card"><div class="brand">${p[0]}</div><div class="name">${p[1]}</div>
-  <div class="price">${fmt(p[2]+EXTRA)}</div>
-  ${p[3]?'<div style="color:#7CFC90">En stock</div>':'<div class="stock">SIN STOCK</div>'}
-  <button ${p[3]?"":"disabled"} onclick="add(${i})">Agregar al pedido</button></div>`;
- });
+let editingId=null;
+
+const $=id=>document.getElementById(id);
+const fmt=n=>"$"+Number(n).toLocaleString("es-AR");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const isAdmin=location.search.includes("admin=1");
+
+function showMessage(id,message){$(id).textContent=message;}
+
+async function loadProducts(){
+ const {data,error}=await db.from("perfumes").select("*").order("marca").order("nombre");
+ if(error){
+  $("grid").innerHTML="<p>No se pudo conectar con el catálogo. Revisá la configuración de Supabase.</p>";
+  console.error(error);
+  return;
+ }
+ products=data||[];
+ render();
 }
-function add(i){cart.push(P[i]);count.textContent=cart.length;alert("Agregado: "+P[i][1])}
+
+function render(){
+ const grid=$("grid");
+ const search=$("search").value.toLowerCase();
+ const selectedBrand=$("brand").value;
+ const onlyStock=$("stock").value;
+ const brands=[...new Set(products.map(p=>p.marca))].sort();
+ const current=$("brand").value;
+ $("brand").innerHTML='<option value="">Todas las marcas</option>'+brands.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join("");
+ $("brand").value=current;
+
+ const filtered=products.filter(p=>
+  (!selectedBrand||p.marca===selectedBrand)&&
+  (!onlyStock||p.stock===true)&&
+  (p.marca+" "+p.nombre).toLowerCase().includes(search)
+ );
+
+ if(!filtered.length){
+  grid.innerHTML='<p style="padding:20px;color:#ccc">No se encontraron perfumes.</p>';
+  return;
+ }
+
+ grid.innerHTML=filtered.map(p=>`
+  <div class="card">
+   ${p.imagen?`<img src="${esc(p.imagen)}" alt="${esc(p.nombre)}" onerror="this.style.display='none'">`:""}
+   <div class="brand">${esc(p.marca)}</div>
+   <div class="name">${esc(p.nombre)}</div>
+   <div class="price">${fmt(Number(p.precio)+EXTRA)}</div>
+   ${p.stock?'<div style="color:#7CFC90">En stock</div>':'<div class="stock">SIN STOCK</div>'}
+   <button ${p.stock?"":"disabled"} onclick="addToCart('${p.id}')">Agregar al pedido</button>
+  </div>`).join("");
+}
+
+function addToCart(id){
+ const p=products.find(x=>String(x.id)===String(id));
+ if(!p||!p.stock)return;
+ cart.push(p);
+ $("count").textContent=cart.length;
+ alert("Agregado: "+p.nombre);
+}
+
 function sendWhatsApp(){
  if(!cart.length)return alert("Agregá al menos un perfume");
- let total=cart.reduce((a,p)=>a+p[2]+EXTRA,0);
- let txt="Hola ESSENCE! Quiero pedir:%0A"+cart.map(p=>"- "+p[0]+" "+p[1]+" "+fmt(p[2]+EXTRA)).join("%0A")+"%0A%0ATotal: "+fmt(total);
- location.href=`https://wa.me/${WHATSAPP}?text=${txt}`;
+ const total=cart.reduce((a,p)=>a+Number(p.precio)+EXTRA,0);
+ const txt="Hola ESSENCE! Quiero pedir:\n"+
+ cart.map(p=>"- "+p.marca+" "+p.nombre+" "+fmt(Number(p.precio)+EXTRA)).join("\n")+
+ "\n\nTotal: "+fmt(total);
+ window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(txt),"_blank");
 }
-search.oninput=brand.onchange=stock.onchange=render;render();
+
+$("search").oninput=render;
+$("brand").onchange=render;
+$("stock").onchange=render;
+
+async function login(){
+ showMessage("loginMessage","Ingresando...");
+ const {error}=await db.auth.signInWithPassword({
+  email:$("email").value.trim(),
+  password:$("password").value
+ });
+ if(error){showMessage("loginMessage","Error: "+error.message);return;}
+ await checkAdmin();
+}
+
+async function logout(){
+ await db.auth.signOut();
+ location.reload();
+}
+
+async function checkAdmin(){
+ const {data}=await db.auth.getSession();
+ const logged=!!data.session;
+ $("storeArea").style.display=isAdmin?"none":"block";
+ $("cartBtn").style.display=isAdmin?"none":"block";
+ $("loginArea").style.display=isAdmin&&!logged?"block":"none";
+ $("adminArea").style.display=isAdmin&&logged?"block":"none";
+ if(isAdmin&&logged){
+  await loadProducts();
+  renderAdmin();
+ }
+}
+
+async function importCatalog(){
+ if(!confirm("¿Querés importar el catálogo original? Esto solo debe hacerse una vez."))return;
+ showMessage("importMessage","Consultando la base de datos...");
+ const {count,error:countError}=await db.from("perfumes").select("*",{count:"exact",head:true});
+ if(countError){showMessage("importMessage","Error: "+countError.message);return;}
+ if(count>0){showMessage("importMessage","La tabla ya tiene productos. No se importó nada para evitar duplicados.");return;}
+ const rows=P.map(p=>({
+  marca:p[0],
+  nombre:p[1],
+  precio:p[2],
+  stock:!!p[3],
+  imagen:"",
+  descripcion:""
+ }));
+ const {error}=await db.from("perfumes").insert(rows);
+ if(error){showMessage("importMessage","Error al importar: "+error.message);return;}
+ showMessage("importMessage","¡Catálogo importado correctamente!");
+ await loadProducts();
+ renderAdmin();
+}
+
+function clearForm(){
+ editingId=null;
+ $("formTitle").textContent="Agregar perfume";
+ $("pBrand").value="";
+ $("pName").value="";
+ $("pPrice").value="";
+ $("pImage").value="";
+ $("pStock").value="true";
+ $("pDescription").value="";
+ showMessage("saveMessage","");
+}
+
+function editProduct(id){
+ const p=products.find(x=>String(x.id)===String(id));
+ if(!p)return;
+ editingId=p.id;
+ $("formTitle").textContent="Editar perfume";
+ $("pBrand").value=p.marca;
+ $("pName").value=p.nombre;
+ $("pPrice").value=p.precio;
+ $("pImage").value=p.imagen||"";
+ $("pStock").value=String(p.stock);
+ $("pDescription").value=p.descripcion||"";
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+async function saveProduct(){
+ const marca=$("pBrand").value.trim();
+ const nombre=$("pName").value.trim();
+ const precio=Number($("pPrice").value);
+ if(!marca||!nombre||!Number.isFinite(precio)||precio<0){
+  showMessage("saveMessage","Completá marca, nombre y un precio válido.");
+  return;
+ }
+ const row={
+  marca,nombre,precio,
+  stock:$("pStock").value==="true",
+  imagen:$("pImage").value.trim(),
+  descripcion:$("pDescription").value.trim()
+ };
+ showMessage("saveMessage","Guardando...");
+ let result;
+ if(editingId){
+  result=await db.from("perfumes").update(row).eq("id",editingId);
+ }else{
+  result=await db.from("perfumes").insert(row);
+ }
+ if(result.error){
+  showMessage("saveMessage","Error: "+result.error.message);
+  return;
+ }
+ showMessage("saveMessage","¡Producto guardado!");
+ clearForm();
+ await loadProducts();
+ renderAdmin();
+}
+
+async function deleteProduct(id){
+ const p=products.find(x=>String(x.id)===String(id));
+ if(!p||!confirm("¿Eliminar "+p.nombre+"?"))return;
+ const {error}=await db.from("perfumes").delete().eq("id",id);
+ if(error){alert("No se pudo eliminar: "+error.message);return;}
+ await loadProducts();
+ renderAdmin();
+}
+
+function renderAdmin(){
+ const term=$("adminSearch").value.toLowerCase();
+ const list=products.filter(p=>(p.marca+" "+p.nombre).toLowerCase().includes(term));
+ $("adminList").innerHTML=list.map(p=>`
+  <div class="adminItem">
+   <span><b>${esc(p.marca)}</b><br>${esc(p.nombre)} — ${fmt(p.precio)}<br>
+   <small>${p.stock?"En stock":"Sin stock"}</small></span>
+   <button style="width:auto" onclick="editProduct('${p.id}')">Editar</button>
+   <button class="danger" style="width:auto" onclick="deleteProduct('${p.id}')">Eliminar</button>
+  </div>`).join("");
+}
+
+$("adminSearch").oninput=renderAdmin;
+
+if(isAdmin){
+ checkAdmin();
+}else{
+ $("storeArea").style.display="block";
+ $("adminArea").style.display="none";
+ $("loginArea").style.display="none";
+ loadProducts();
+}
 </script>
 </body>
 </html>
